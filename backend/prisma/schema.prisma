@@ -1,0 +1,145 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/prisma/generated"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  STAFF
+  DEVELOPER
+}
+
+enum BusinessType {
+  RETAIL
+  RESTAURANT
+  WAREHOUSE
+  WORKSHOP
+  ECOMMERCE
+  EXPLORING
+}
+
+enum MovementType {
+  RESTOCK
+  SALE
+  DAMAGE
+  TRANSFER
+  COUNT
+}
+
+model Workspace {
+  id           String       @id @default(cuid())
+  name         String
+  businessType BusinessType
+  currency     String
+  accent       String       @default("Indigo")
+  createdAt    DateTime     @default(now())
+  memberships  Membership[]
+  items        Item[]
+  movements    Movement[]
+  locations    Location[]
+  suppliers    Supplier[]
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String
+  passwordHash String
+  tokenVersion Int          @default(0)
+  createdAt    DateTime     @default(now())
+  memberships  Membership[]
+  movements    Movement[]
+}
+
+model Membership {
+  userId      String
+  workspaceId String
+  role        Role
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([userId, workspaceId])
+}
+
+model Location {
+  id          String     @id @default(cuid())
+  workspaceId String
+  name        String
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  items       Item[]
+  inbound     Movement[] @relation("MovementTarget")
+
+  @@unique([workspaceId, name])
+}
+
+model Supplier {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  items       Item[]
+
+  @@unique([workspaceId, name])
+}
+
+model Item {
+  id             String        @id @default(cuid())
+  workspaceId    String
+  name           String
+  sku            String
+  barcode        String?
+  category       String?
+  imageUrl       String?
+  quantity       Int           @default(0)
+  reorderPoint   Int           @default(0)
+  unitCostCents  Int           @default(0)
+  alertDismissed Boolean       @default(false)
+  supplierId     String?
+  locationId     String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  supplier       Supplier?     @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  location       Location?     @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  variants       ItemVariant[]
+  movements      Movement[]
+
+  @@unique([workspaceId, sku])
+  @@index([workspaceId, barcode])
+}
+
+model ItemVariant {
+  id       String @id @default(cuid())
+  itemId   String
+  name     String
+  sku      String
+  quantity Int    @default(0)
+  item     Item   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+}
+
+model Movement {
+  id            String       @id @default(cuid())
+  workspaceId   String
+  itemId        String
+  userId        String?
+  type          MovementType
+  delta         Int
+  resultingQty  Int
+  reason        String?
+  toLocationId  String?
+  createdAt     DateTime     @default(now())
+  workspace     Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  item          Item         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user          User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  toLocation    Location?    @relation("MovementTarget", fields: [toLocationId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([itemId, createdAt])
+}
